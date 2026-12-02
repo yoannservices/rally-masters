@@ -304,7 +304,7 @@ export class Track {
       for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.8, 0.28), postM); p.position.set(s * w, 2.9, 0); g.add(p); }
       const top = new THREE.Mesh(new THREE.BoxGeometry(w * 2 + 0.3, 0.25, 0.3), postM); top.position.y = 5.85; g.add(banner, top);
       const lights = [];
-      for (let k = -1; k <= 1; k++) { const m = new THREE.MeshBasicMaterial({ color: 0x331111 }), l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), m); l.position.set(k * 0.7, 4.3, 0.1); g.add(l); lights.push(m); }
+      for (let k = -1; k <= 1; k++) { const m = new THREE.MeshBasicMaterial({ color: 0x331111 }), l = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), m); l.position.set(k * 0.7, 3.9, 0.1); g.add(l); lights.push(m); }
       g.position.set(st.x[i], st.y[i], st.z[i]); g.rotation.y = st.h[i] + Math.PI;
       this.gateGroup.add(g); return { i, g, lights };
     };

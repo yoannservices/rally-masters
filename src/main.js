@@ -121,7 +121,7 @@ class Game {
     } else this.menuQuit();
   }
   menuQuit() { this.disposeWorld(); this.mode = 'menu'; this.menus.title(); }
-  menuResume() { this.paused = false; this.menus.hide(); this.audio.resume(); }
+  menuResume() { this.paused = false; this.menus.hide(); this.hud.show(true); this.audio.resume(); }
   menuRestart() { this.restartStage(); }
   menuAbort() {
     // abandon : en championnat la spéciale est comptée avec un temps très pénalisant
@@ -162,7 +162,7 @@ class Game {
     const label = champ ? `Spéciale ${def.index + 1}/${getRally(champ.rallyId).stages.length} · ${stage.name}` : `Libre · ${stage.name}`;
     this.hud.setStage(label, stage.weather, save.settings.units);
     this.hud.hint('Z/S gaz-frein · Q/D direction · Espace frein à main · C vue · M carte · L phares · R relance · T remise en piste · Échap pause');
-    setTimeout(() => this.hud.hint(''), 12000);
+    setTimeout(() => this.hud.hint(''), 8000);
     this.audio.setCabin(rig.mode === 3); this.resize();
     cod.say_countdown();
   }
@@ -174,7 +174,7 @@ class Game {
   }
   pause() {
     if (this.mode !== 'stage' || this.paused || !this.w || this.w.run.state === 'finished' || this.w.run.state === 'dnf') return;
-    this.paused = true; this.audio.silence(); this.audio.suspend(); this.menus.pause(!this.w.champ);
+    this.paused = true; this.audio.silence(); this.audio.suspend(); this.hud.show(false); this.menus.pause(!this.w.champ);
   }
   confirmKey(key, text) {
     const now = performance.now();

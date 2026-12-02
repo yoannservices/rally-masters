@@ -1,6 +1,6 @@
 /* HUD : compteur et rapport, chrono, écart au meilleur temps, notes de pace en icônes, dégâts, position, carte. */
 import { fmtTime, clamp } from '../core/util.js';
-import { noteIcon } from '../rally/codriver.js';
+import { tulip } from './tulip.js';
 import { WEATHERS } from '../surfaces/surfaces.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,18 +9,29 @@ const hue = (v) => `hsl(${Math.round(120 * (1 - clamp(v, 0, 1)))} 75% 48%)`;
 export class Hud {
   constructor() {
     this.root = $('hud'); this.el = {};
-    for (const id of ['h-stage', 'h-time', 'h-delta', 'h-pen', 'h-notes', 'h-say', 'h-pos', 'h-weather', 'h-view', 'h-speed', 'h-unit', 'h-gear', 'h-rpm', 'h-turbo', 'h-turboW', 'i-lights', 'i-hand', 'h-progbar', 'h-map', 'h-count', 'h-msg', 'h-hint', 'd-health', 'toasts']) this.el[id] = $(id);
+    for (const id of ['h-stage', 'h-time', 'h-delta', 'h-pen', 'h-notes', 'h-say', 'h-pos', 'h-weather', 'h-view', 'h-speed', 'h-unit', 'h-gear', 'h-rpm', 'h-turbo', 'h-turboW', 'i-lights', 'i-hand', 'h-progbar', 'h-map', 'h-count', 'h-msg', 'h-hint', 'h-trip', 'd-health', 'toasts']) this.el[id] = $(id);
     this.dm = ['d-bf', 'd-br', 'd-en', 'd-st', 'd-bo', 'd-t0', 'd-t1', 'd-t2', 'd-t3'].reduce((o, k) => ((o[k] = $(k)), o), {});
-    this.last = {}; this.sayT = 0; this.msgT = 0; this.mapPath = null; this.mapOn = false;
+    this.last = {}; this.sayT = 0; this.msgT = 0; this.mapPath = null; this.mapOn = false; this.len = 0;
   }
   show(b) { this.root.hidden = !b; }
+  /* compteur à rouleaux : chaque chiffre est une colonne 0-9 qui défile ; les autres caractères restent fixes */
+  roll(id, text) {
+    const box = this.el[id]; if (this.last[id] === text) return; this.last[id] = text;
+    const cells = [...box.children];
+    const ok = cells.length === text.length && [...text].every((ch, i) => (cells[i].classList.contains('rl')) === /\d/.test(ch));
+    if (!ok) {
+      box.innerHTML = [...text].map((ch) => /\d/.test(ch) ? '<span class="rl" aria-hidden="true"><b>' + '<i>0</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i>' + '</b></span>' : `<span class="rp-d" aria-hidden="true">${ch}</span>`).join('');
+    }
+    [...text].forEach((ch, i) => { if (/\d/.test(ch)) box.children[i].firstChild.style.transform = `translateY(-${ch * 10}%)`; });
+    box.setAttribute('aria-label', text);
+  }
   /* ne réécrit le DOM que si la valeur change */
   set(id, v, prop = 'textContent') { if (this.last[id + prop] !== v) { this.last[id + prop] = v; this.el[id][prop] = v; } }
-  setStage(label, weather, unit) { this.set('h-stage', label); this.set('h-weather', WEATHERS[weather].icon + ' ' + WEATHERS[weather].nom); this.set('h-unit', unit === 'mph' ? 'mph' : 'km/h'); }
+  setStage(label, weather, unit) { this.set('h-stage', label); this.set('h-weather', WEATHERS[weather].nom); this.set('h-unit', unit === 'mph' ? 'mph' : 'km/h'); }
   hint(t) { this.set('h-hint', t); }
   toast(t, cls = '') { const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = t; this.el.toasts.append(d); setTimeout(() => d.remove(), 3200); }
   msg(t, ms = 2200) { this.el['h-msg'].textContent = t; this.el['h-msg'].classList.add('on'); this.msgT = ms / 1000; }
-  say(t) { const e = this.el['h-say']; e.textContent = '🎙 ' + t; e.hidden = false; this.sayT = 3.2; }
+  say(t) { const e = this.el['h-say']; e.textContent = t; e.hidden = false; this.sayT = 3.2; }
   count(n) { const e = this.el['h-count']; e.textContent = n === 0 ? 'GO !' : String(n); e.className = n === 0 ? 'go on' : 'on'; setTimeout(() => e.classList.remove('on'), 800); }
 
   /* s : état de la course (voir main.js) */
@@ -28,6 +39,7 @@ export class Hud {
     if (this.sayT > 0 && (this.sayT -= dt) <= 0) this.el['h-say'].hidden = true;
     if (this.msgT > 0 && (this.msgT -= dt) <= 0) this.el['h-msg'].classList.remove('on');
     this.set('h-time', fmtTime(s.time));
+    this.roll('h-trip', (clamp(s.progress, 0, 1) * this.len / 1000).toFixed(2).padStart(6, '0'));
     if (s.delta == null) this.set('h-delta', ''); else { this.set('h-delta', (s.delta >= 0 ? '+' : '−') + Math.abs(s.delta).toFixed(2) + ' s'); this.el['h-delta'].className = 'delta ' + (s.delta <= 0 ? 'good' : 'bad'); }
     this.set('h-pen', s.pen > 0 ? `+${s.pen.toFixed(0)} s de pénalités` : '');
     this.set('h-pos', s.pos ? `P${s.pos}/${s.posTotal}` : 'P–');
@@ -47,18 +59,19 @@ export class Hud {
     const sig = s.notes.map((x) => x.note.s0 + ':' + Math.round(x.dist / 10)).join('|');
     if (sig !== this.last.notes) {
       this.last.notes = sig;
-      this.el['h-notes'].innerHTML = s.notes.map((x, i) => `<div class="np${i === 0 ? ' first' : ''}">${noteIcon(x.note)}<b>${x.dist < 1000 ? Math.round(x.dist / 10) * 10 : (x.dist / 1000).toFixed(1) + 'k'}</b></div>`).join('');
+      this.el['h-notes'].innerHTML = s.notes.map((x, i) => `<div class="np${i === 0 ? ' first' : ''}">${tulip(x.note)}<b>${x.dist < 1000 ? Math.round(x.dist / 10) * 10 : (x.dist / 1000).toFixed(1) + 'k'}</b></div>`).join('');
     }
   }
 
   /* carte : tracé complet normalisé, portion à venir en clair, position de la voiture */
   setMap(stage) {
+    this.len = stage.length;
     const c = this.el['h-map'], pad = 16; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (let i = 0; i < stage.N; i++) { x0 = Math.min(x0, stage.x[i]); x1 = Math.max(x1, stage.x[i]); z0 = Math.min(z0, stage.z[i]); z1 = Math.max(z1, stage.z[i]); }
     const sc = (c.width - pad * 2) / Math.max(x1 - x0, z1 - z0, 1);
     this.mapPath = { x0, z0, sc, pad, w: c.width, h: c.height, ox: (c.width - pad * 2 - (x1 - x0) * sc) / 2, oz: (c.height - pad * 2 - (z1 - z0) * sc) / 2, stage };
   }
-  toggleMap() { this.mapOn = !this.mapOn; this.el['h-map'].hidden = !this.mapOn; }
+  toggleMap() { this.mapOn = !this.mapOn; this.el['h-map'].hidden = !this.mapOn; this.el['h-map'].classList.toggle('on', this.mapOn); }
   drawMap(idx, x, z, yaw) {
     if (!this.mapOn || !this.mapPath) return;
     const m = this.mapPath, c = this.el['h-map'], g = c.getContext('2d'), st = m.stage;

@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html class="sim" lang="fr" data-cat="loisirs" data-guide="sol" data-hk-skip="map" data-lod="4" data-shadow="2048">
+<html class="sim" lang="fr" data-cat="loisirs" data-guide="sol" data-hk-skip="map compass pause" data-lod="4" data-shadow="2048">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Rally Masters</title>
+  <title>Ornières</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./assets/theme.css" />
   <link rel="stylesheet" href="./assets/simulateur.css" />
-  <script src="./assets/loader.js" data-name="Rally Masters" data-driving="rally-masters" data-menu="#screen .card" data-menu-hide=".eyebrow|.logo|.lede" data-menu-when=':scope > .logo' data-description="Dispute des spéciales de rallye générées, avec copilote, dégâts et météo." data-controls="# Touches de base|Z S Q D / flèches : accélérer, freiner, direction|C : caméra|R : recommencer|M : carte|Échap : pause|# Touches du jeu|Espace : frein à main|E / F : rapports|T : remise sur la route|Manette : RT gaz · LT frein · stick gauche direction · A frein à main · Y vue · X recommencer (2 fois) · croix bas remise en piste · LB phares · RB copilote · Start pause · Back carte" data-preload="../../assets/models/rally-ford-escort.glb|../../assets/models/rally-lancia-s4.glb|../../assets/models/rally-peugeot-205.glb|../../assets/models/rally-subaru-impreza.glb|../../assets/models/proportional_low_poly_man__free_download.glb"></script>
+  <script src="./assets/loader.js" data-name="Ornières" data-driving="rally-masters" data-description="Dispute des spéciales de rallye générées, avec copilote, dégâts et météo." data-controls="# Touches de base|Z S Q D / flèches : accélérer, freiner, direction|C : caméra|R : recommencer|M : carte|Échap : pause|# Touches du jeu|Espace : frein à main|E / F : rapports|T : remise sur la route|Manette : RT gaz · LT frein · stick gauche direction · A frein à main · Y vue · X recommencer (2 fois) · croix bas remise en piste · LB phares · RB copilote · Start pause · Back carte" data-preload="../../assets/models/rally-ford-escort.glb|../../assets/models/rally-lancia-s4.glb|../../assets/models/rally-peugeot-205.glb|../../assets/models/rally-subaru-impreza.glb|../../assets/models/proportional_low_poly_man__free_download.glb"></script>
   <script src="./assets/driving-base.js"></script>
   <script src="./assets/site.js" data-project="loisirs/rally-masters/index.html"></script>
 <script src="./assets/gamepad.js" data-profile="none" data-cam="0"></script>
@@ -28,9 +28,11 @@
   <canvas id="gl" tabindex="0" aria-label="Rallye en 3D"></canvas>
 
   <div id="hud" hidden>
+    <button id="rm-pause" class="rm-pause" type="button" tabindex="-1" aria-label="Pause (Échap)">Pause</button>
     <div class="hud-tl panel">
       <span class="lbl" id="h-stage">Spéciale</span>
       <strong id="h-time">0:00.00</strong>
+      <span class="trip" aria-label="Distance parcourue"><span class="trip-w" id="h-trip">000.00</span><small>km</small></span>
       <span id="h-delta" class="delta"></span>
       <span id="h-pen" class="pen"></span>
     </div>

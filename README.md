@@ -1,8 +1,10 @@
-# Rally Masters
+# Ornières
+
+Ancien nom : Rally Masters (le dossier et les clés de sauvegarde gardent l'ancien nom).
 
 Jeu de rallye 3D en **Three.js r186** (import map, aucun `node_modules`, aucun build). **Aucun asset externe** : modèles, textures, sons et voix sont générés par le code (primitives, `CanvasTexture`, Web Audio, Web Speech).
 
-Lancer : servir le dossier `web/` (`npx http-server . -p 5180`) puis ouvrir `loisirs/rally-masters/index.html`.
+Lancer : servir le dossier `web/` (`npx --yes http-server . -p 5180 -c-1 -o`) puis ouvrir `loisirs/rally-masters/index.html`.
 
 ## Contenu
 - **4 voitures** (traction compacte, 4x4 turbo, propulsion classique, groupe B) avec modèle 3D, intérieur à compteurs et comportement propres.
@@ -26,7 +28,7 @@ src/camera   views
 src/fx       particles
 src/rally    codriver, timing, service, championship
 src/audio    audio
-src/ui       hud, menus
+src/ui       hud, menus, tulip
 src/main.js  boucle et enchaînement
 ```
 
@@ -38,6 +40,10 @@ Résumé de ce que fait le code, tenu à jour à chaque modification : le lire s
 - **Voitures** : `rally-peugeot-205`, `rally-subaru-impreza`, `rally-ford-escort`, `rally-lancia-s4` (`.glb`, pack DisneyCars, CC-BY) ; roues par `rigWheels`.
 - **Caméras (C)** : Poursuite, Capot, Pare-chocs. Pas de vue cabine : les modèles n'ont pas d'habitacle (vitres peintes). Le réglage « Vue au départ » du menu propose les trois mêmes.
 - **Spectateurs** : `proportional_low_poly_man__free_download.glb`.
+- **DA** (passe 2) : carnet de copilote posé de nuit. Papier ivoire, encre noire, rouge d'annotation sourd ; pages du carnet pour l'accueil, la pause, le championnat, le garage, les réglages et l'aide (page gauche = titre et actions, page droite = contenu) ; notes en tulipes fines (`src/ui/tulip.js`) ; HUD : petites notes ivoire, compteur sombre. Polices : Source Serif 4 (titres), Barlow (interface).
+- **DA** (passe 1, historique) : road-book du copilote (concept imposé). Accueil et pause en carnet ouvert (page gauche menu, page droite cases de route SVG) ; autres menus en cases (distance | tulipe SVG | remarques) sur papier jaune à spirale ; cartons poinçonnés pour les résultats ; boue séchée en fond. HUD : compteur de trip à rouleaux (`#h-trip`, km = progression × longueur) et notes du copilote en tulipes (`src/ui/tulip.js`). Polices : Barlow Condensed et Barlow (Google Fonts, secours système). CSS : `style.css` (tokens `:root`). Barre du site et chargement habillés dans `style.css`.
+- **Graphismes** : menu Réglages (accueil et pause), écrit dans `Q` de `assets/quality.js` ; le niveau alimente aussi `save.settings.quality` (décor).
+- **Pause** : bouton `#rm-pause` du HUD (`data-hk-skip="map compass pause"`) ; menu « Repartir » au lieu de « Reprendre ».
 - **Sauvegarde** : `rally-masters:v1` (réglages, progression).
 
 ## Crédits des modèles 3D

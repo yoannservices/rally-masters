@@ -3,6 +3,8 @@
 import { CARS, UPGRADES, RALLIES, ENVS, DIFFS, TIME_OF_DAY } from '../core/data.js';
 import { SURFACES, TIRES, WEATHERS } from '../surfaces/surfaces.js';
 import { save, persist, resetSave } from '../core/save.js';
+import { Q, save as saveQ } from '../../../../assets/quality.js';
+import { tuSvg, KIND_LIST } from './tulip.js';
 import { fmtTime, fmtMoney } from '../core/util.js';
 import { getRally, standings, upLevel, upPrice, buyCar, buyUpgrade, getSetup, setSetup, SERVICE_MIN } from '../rally/championship.js';
 import { PARTS, TIRE_MIN, TIRE_NAMES, planCost, newPlan, repairStep, undoStep, toggleTire, applyPlan } from '../rally/service.js';
@@ -11,13 +13,20 @@ const $ = (id) => document.getElementById(id);
 const TOD_NAME = { jour: 'Jour', crepuscule: 'Crépuscule', nuit: 'Nuit' };
 const car = (id) => CARS.find((c) => c.id === id);
 const hue = (v) => `hsl(${Math.round(120 * (1 - Math.min(1, Math.max(0, v))))} 75% 48%)`;
+/* carnet ouvert : page gauche = menu, page droite = cases de route (distance | tulipe | remarque) */
+const book = (left, right = '') => `<div class="book"><section class="page left">${left}</section>${right ? `<section class="page right">${right}</section>` : ''}</div>`;
+const NOTES = [['2,4', '4', 'droite', 'Droite 4, ouvrir'], ['3,1', '1', 'epingle', 'Épingle à gauche, serrer'], ['4,0', '2', 'gue', 'Gué, lever le pied'], ['5,2', '3', 'saut', 'Saut, rester à plat'], ['6,8', '5', 'pont', 'Pont étroit, centré']];
+const notes = () => `<p class="eyebrow">Extrait du carnet</p><div class="notes"><div class="note head"><span>Distance</span><span>Gravité</span><span></span><span>Remarque</span></div>${NOTES.map(([km, g, k, t]) => `<div class="note"><span class="km">${km} km</span><span class="gr">${g}</span><span class="gt">${tuSvg(k)}</span><span class="rem">${t}</span></div>`).join('')}</div>`;
+/* bouton de menu : une tulipe différente par entrée (i) */
+const mbtn = (act, label, i, cls = '', extra = '') => `<button class="btn ${cls}" data-act="${act}" ${extra}>${label}<i class="tu" aria-hidden="true">${tuSvg(KIND_LIST[i % KIND_LIST.length])}</i></button>`;
 const pct = (v) => `<span class="pct"><i style="width:${100 - Math.min(100, v)}%;background:${hue(v / 100)}"></i></span>`;
 
 export class Menus {
   constructor(G) {
     this.G = G; this.root = $('screen'); this.s = { rally: 'forets', car: save.owned[0], ai: save.settings.ai, tab: 'cars', back: null, free: { env: 'foret', seed: '', length: 4000, weather: 'soleil', tod: 'jour', car: save.owned[0] } };
     this.root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) { G.audio.click(); this.act(b.dataset.act, b.dataset, b); } });
-    const onSet = (e) => { const el = e.target.closest('[data-set],[data-setup],[data-free]'); if (el) this.change(el, e.type); };
+    const onSet = (e) => { const el = e.target.closest('[data-set],[data-setup],[data-free],[data-q]'); if (el) this.change(el, e.type); };
+    const pb = $('rm-pause'); if (pb) pb.addEventListener('click', () => { pb.blur(); G.pause(); });
     this.root.addEventListener('input', onSet); this.root.addEventListener('change', onSet);
   }
   show(html, cls = '') { this.root.hidden = false; this.root.className = 'overlay ' + cls; this.root.innerHTML = html; this.root.scrollTop = 0; }
@@ -73,6 +82,11 @@ export class Menus {
     } else if (el.dataset.setup) {
       const k = el.dataset.setup, val = el.tagName === 'SELECT' ? v : +v; setSetup(s.car, k, val);
       const out = el.parentElement.querySelector('output'); if (out) out.textContent = this.fmtSetup(k, val);
+    } else if (el.dataset.q) { // réglages graphiques : même écriture que assets/quality.js (Q, save, événement gamesettings)
+      const k = el.dataset.q;
+      if (k === 'shadows' || k === 'small') Q[k] = !!v; else if (k === 'fps30') Q.fps30 = v === '1'; else Q[k] = v;
+      saveQ(); dispatchEvent(new CustomEvent('gamesettings', { detail: { ...Q } }));
+      if (k === 'mode') { save.settings.quality = { bas: 0, moyen: 1, haut: 2 }[Q.mode] ?? 1; persist(); G.applySettings('quality'); } // le niveau sert aussi au décor (atmosphère, tronçons)
     } else if (el.dataset.free) {
       const k = el.dataset.free; s.free[k] = el.type === 'range' ? +v : v; const out = el.parentElement.querySelector('output'); if (out) out.textContent = k === 'length' ? (s.free.length / 1000).toFixed(1) + ' km' : '';
       if (el.tagName === 'SELECT' && (k === 'env' || k === 'car')) this.freeSetup();
@@ -84,25 +98,25 @@ export class Menus {
   /* ---------- briques ---------- */
   field(label, input, out = '') { return `<label class="field"><span>${label}</span>${input}<output>${out}</output></label>`; }
   slider(key, label, min, max, step, val, fmt, attr = 'data-set') { return this.field(label, `<input type="range" ${attr}="${key}" min="${min}" max="${max}" step="${step}" value="${val}">`, fmt); }
-  wealth() { return `<span class="tag ok">${fmtMoney(save.cash)}</span>`; }
+  wealth() { return `<span class="wealth">${fmtMoney(save.cash)}</span>`; }
   carStats(c) { return `<span class="tag">${c.power} kW</span><span class="tag">${c.mass} kg</span><span class="tag">${c.drive}</span>${c.turbo ? '<span class="tag warn">Turbo</span>' : ''}`; }
 
   /* ---------- titre ---------- */
   title() {
     const ch = save.championship, r = ch && getRally(ch.rallyId), st = save.stats;
-    this.show(`<div class="card mid">
+    this.show(book(`<div class="page-body">
       <p class="eyebrow">Simulation de rallye</p>
-      <div class="logo">Rally <span>Masters</span></div>
-      <p class="lede">Spéciales générées par graine, copilote, dégâts réels, assistance entre les spéciales et championnat contre l'IA. Tout est généré par le code : modèles, textures, sons et voix.</p>
+      <div class="logo">Ornières</div>
+      <p class="lede">Spéciales générées par graine, copilote et championnat contre l'IA.</p>
       <div class="stats"><span>Argent <b>${fmtMoney(save.cash)}</b></span><span>Spéciales <b>${st.stages}</b></span><span>Victoires <b>${st.wins}</b></span></div>
       <div class="menu">
-        ${ch ? `<button class="btn primary" data-act="continue">▶ Continuer : ${r.nom} — spéciale ${ch.stage + 1}/${r.stages.length}</button>` : ''}
-        <button class="btn ${ch ? '' : 'primary'}" data-act="newchamp">${ch ? (this.confirmNew ? '⚠ Cliquer ici écrase le championnat en cours' : 'Nouveau championnat') : '🏆 Championnat'}</button>
-        ${this.confirmNew ? '<button class="btn danger" data-act="abandonchamp">Abandonner le championnat en cours</button><button class="btn ghost" data-act="title">Annuler</button>' : ''}
-        <button class="btn" data-act="free">🎯 Spéciale libre (graine au choix)</button>
-        <button class="btn" data-act="garage">🔧 Garage, boutique et réglages voiture</button>
-        <button class="btn" data-act="settings">Son &amp; copilote</button>
-      </div></div>`, 'side');
+        ${mbtn(ch ? 'continue' : 'champ', 'Jouer' + (ch ? ' : ' + r.nom + ', spéciale ' + (ch.stage + 1) + '/' + r.stages.length : ' : championnat'), 0, 'primary')}
+        ${ch ? mbtn('newchamp', this.confirmNew ? 'Cliquer ici écrase le championnat en cours' : 'Nouveau championnat', 1) : ''}
+        ${this.confirmNew ? mbtn('abandonchamp', 'Abandonner le championnat en cours', 2, 'danger') + '<button class="btn ghost" data-act="title">Annuler</button>' : ''}
+        ${mbtn('free', 'Spéciale libre (graine au choix)', 3)}
+        ${mbtn('garage', 'Garage, boutique et réglages voiture', 4)}
+        ${mbtn('settings', 'Réglages : son, copilote, graphismes', 5)}
+      </div></div>`, notes()), 'spread');
   }
 
   /* ---------- championnat ---------- */
@@ -110,20 +124,22 @@ export class Menus {
     const s = this.s, r = getRally(s.rally);
     const owned = CARS.filter((c) => save.owned.includes(c.id));
     if (!save.owned.includes(s.car)) s.car = owned[0].id;
-    this.show(`<div class="card">
-      <div class="row between"><div><p class="eyebrow">Championnat</p><h2>Choisis ton rallye</h2></div><div>${this.wealth()}</div></div>
-      <div class="grid">${RALLIES.map((x) => {
+    const locked = !save.unlocked.includes(s.rally), km = (r.stages.reduce((a, b) => a + b, 0) / 1000).toFixed(1);
+    this.show(book(`<div class="lp">
+      <p class="eyebrow">Championnat</p><h2>${r.nom}</h2>
+      <p class="lede">${r.stages.length} spéciales, ${km} km. ${locked ? 'Verrouillé : terminer ' + getRally(r.req).nom + '.' : r.desc}</p>
+      <p class="muted">Prime : ${fmtMoney(r.prize[0])} au vainqueur. Les dégâts se cumulent d'une spéciale à l'autre : ${SERVICE_MIN} minutes d'assistance seulement pour réparer.</p>
+      <div class="acts"><button class="btn primary" data-act="startchamp" ${locked ? 'disabled' : ''}>Commencer le rallye</button><button class="btn" data-act="title">Retour</button></div></div>`,
+    `<div class="rcol"><h3>Rallyes</h3><div class="grid">${RALLIES.map((x) => {
         const lock = !save.unlocked.includes(x.id), fin = save.finished[x.id];
         return `<button class="opt ${s.rally === x.id ? 'sel' : ''} ${lock ? 'lock' : ''}" data-act="rally" data-id="${x.id}" ${lock ? 'data-locked="1"' : ''}>
-          <b>${lock ? '🔒 ' : ''}${x.nom}</b><small>${x.stages.length} spéciales · ${(x.stages.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} km</small>
+          <b>${x.nom}</b><small>${x.stages.length} spéciales · ${(x.stages.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} km</small>
           <small>${lock ? 'Terminer : ' + getRally(x.req).nom : x.desc}</small>${fin ? `<small class="ok">Meilleure place : ${fin}</small>` : ''}</button>`;
       }).join('')}</div>
       <h3>Voiture</h3>
       <div class="grid">${owned.map((c) => `<button class="opt ${s.car === c.id ? 'sel' : ''}" data-act="pickcar" data-id="${c.id}"><b>${c.nom}</b><small>${c.classe}</small><small>${c.power} kW · ${c.mass} kg · ${c.drive}</small></button>`).join('')}</div>
       <h3>Niveau des pilotes IA</h3>
-      <div class="tabs">${DIFFS.map((d) => `<button class="tab ${s.ai === d.id ? 'sel' : ''}" data-act="ai" data-id="${d.id}">${d.nom}</button>`).join('')}</div>
-      <p class="muted">Prime : ${fmtMoney(r.prize[0])} au vainqueur. Les dégâts se cumulent d'une spéciale à l'autre : ${SERVICE_MIN} minutes d'assistance seulement pour réparer.</p>
-      <div class="row"><button class="btn primary" data-act="startchamp" ${save.unlocked.includes(s.rally) ? '' : 'disabled'}>Commencer le rallye</button><button class="btn ghost" data-act="title">Retour</button></div></div>`);
+      <div class="tabs">${DIFFS.map((d) => `<button class="tab ${s.ai === d.id ? 'sel' : ''}" data-act="ai" data-id="${d.id}">${d.nom}</button>`).join('')}</div></div>`), 'spread');
     this.G.setCarPreview(s.car);
   }
 
@@ -140,12 +156,12 @@ export class Menus {
     this.show(`<div class="card mid">
       <p class="eyebrow">${label}</p>
       <h2>${stage.name}</h2>
-      <div class="stats"><span>Longueur <b>${(stage.length / 1000).toFixed(2)} km</b></span><span>Terrain <b>${ENVS[stage.env].nom}</b></span><span>Météo <b>${WEATHERS[stage.weather].icon} ${WEATHERS[stage.weather].nom}</b></span><span>Heure <b>${TOD_NAME[stage.tod]}</b></span></div>
+      <div class="stats"><span>Longueur <b>${(stage.length / 1000).toFixed(2)} km</b></span><span>Terrain <b>${ENVS[stage.env].nom}</b></span><span>Météo <b>${WEATHERS[stage.weather].nom}</b></span><span>Heure <b>${TOD_NAME[stage.tod]}</b></span></div>
       <div><h3>Surfaces</h3><div class="bar" style="margin:6px 0">${bar}</div>${legend}</div>
       <div class="stats"><span>Virages <b>${stage.corners.length}</b></span><span>Épingles <b>${sev[1]}</b></span><span>Sauts <b>${feats.filter((f) => f === 'jump').length}</b></span><span>Ponts <b>${feats.filter((f) => f === 'bridge').length}</b></span><span>Gués <b>${feats.filter((f) => f === 'ford').length}</b></span></div>
       <p class="muted">Pneus actuels : <b>${TIRES.find((t) => t.id === tire).nom}</b>. Voiture : <b>${c.nom}</b> (${c.classe}). Un crash peut coûter la course : pas de remise en piste gratuite (<kbd>T</kbd> = +45 s, <kbd>R</kbd> redémarrage = +60 s en championnat).</p>
       ${champ ? `<h3>Classement général</h3>${this.standTable(champ, true)}` : `<p class="muted">Graine : <b>${def.seedLabel || def.seed}</b> — le même mot donne toujours la même spéciale.</p>`}
-      <div class="row"><button class="btn primary" data-act="begin">▶ Départ</button><button class="btn" data-act="garage" data-back="briefingBack">Réglages voiture</button><button class="btn ghost" data-act="quit">Quitter</button></div></div>`);
+      <div class="row"><button class="btn primary" data-act="begin">Départ</button><button class="btn" data-act="garage" data-back="briefingBack">Réglages voiture</button><button class="btn ghost" data-act="quit">Quitter</button></div></div>`);
     this.info = info; this.briefingBack = () => this.briefing(info);
   }
 
@@ -164,12 +180,12 @@ export class Menus {
       body = `<div class="grid">${CARS.map((x) => {
         const own = save.owned.includes(x.id);
         return `<div class="opt ${s.car === x.id ? 'sel' : ''}" data-act="${own ? 'gcar' : ''}" data-id="${x.id}"><b>${x.nom}</b><small>${x.classe}</small><span>${this.carStats(x)}</span><small>${x.desc}</small>
-          ${own ? `<small class="ok">${s.car === x.id ? '✔ Sélectionnée' : 'Possédée — cliquer pour choisir'}</small>` : `<button class="btn sm ${save.cash >= x.prix ? 'primary' : ''}" data-act="buycar" data-id="${x.id}" ${save.cash >= x.prix ? '' : 'disabled'}>Acheter ${fmtMoney(x.prix)}</button>`}</div>`;
+          ${own ? `<small class="ok">${s.car === x.id ? 'Sélectionnée' : 'Possédée — cliquer pour choisir'}</small>` : `<button class="btn sm ${save.cash >= x.prix ? 'primary' : ''}" data-act="buycar" data-id="${x.id}" ${save.cash >= x.prix ? '' : 'disabled'}>Acheter ${fmtMoney(x.prix)}</button>`}</div>`;
       }).join('')}</div>`;
     } else if (s.tab === 'up') {
       body = `<p class="muted">Améliorations de <b>${c.nom}</b> (3 niveaux chacune).</p><div class="col">${UPGRADES.map((u) => {
         const l = upLevel(c.id, u.id), price = l < 3 ? upPrice(c, u, l) : 0;
-        return `<div class="rep"><div><b>${u.nom}</b> <span class="tag">niveau ${l}/3</span><br><small class="muted">${u.desc}</small></div><div class="bar" style="height:6px"><i style="width:${l / 3 * 100}%;background:var(--ui-accent)"></i></div>
+        return `<div class="rep"><div><b>${u.nom}</b> <span class="tag">niveau ${l}/3</span><br><small class="muted">${u.desc}</small></div><div class="bar" style="height:6px"><i style="width:${l / 3 * 100}%;background:var(--red)"></i></div>
           ${l >= 3 ? '<span class="tag ok">Max</span>' : `<button class="btn sm ${save.cash >= price ? 'primary' : ''}" data-act="buyup" data-id="${u.id}" ${save.cash >= price ? '' : 'disabled'}>${fmtMoney(price)}</button>`}</div>`;
       }).join('')}</div>`;
     } else {
@@ -185,9 +201,9 @@ export class Menus {
         <p class="muted">Souple à l'avant et raide à l'arrière : plus de sous-virage. L'inverse rend la voiture plus vive. Un différentiel plus bloqué stabilise mais pousse à l'avant sous puissance. Plus de frein à l'avant donne de la stabilité.</p>
         <div class="row"><button class="btn sm" data-act="resetsetup">Réglages d'usine</button></div></div>`;
     }
-    this.show(`<div class="card"><div class="row between"><div><p class="eyebrow">Garage</p><h2>${c.nom} <small class="muted">${c.classe}</small></h2></div>${this.wealth()}</div>
-      <div class="tabs">${tabs.map(([k, n]) => `<button class="tab ${s.tab === k ? 'sel' : ''}" data-act="tab" data-id="${k}">${n}</button>`).join('')}</div>${body}
-      <div class="row"><button class="btn primary" data-act="back">Retour</button></div></div>`);
+    this.show(book(`<div class="lp"><p class="eyebrow">Garage</p><h2>${c.nom}</h2><p class="muted">${c.classe}</p>${this.wealth()}
+      <div class="acts"><button class="btn primary" data-act="back">Retour</button></div></div>`,
+      `<div class="rcol"><div class="tabs">${tabs.map(([k, n]) => `<button class="tab ${s.tab === k ? 'sel' : ''}" data-act="tab" data-id="${k}">${n}</button>`).join('')}</div>${body}</div>`), 'spread');
     this.G.setCarPreview(s.car);
   }
   setupOnly() { this.s.tab = 'setup'; this.garage(); }
@@ -214,7 +230,7 @@ export class Menus {
     const w = WEATHERS[nxt.weather], tireTip = TIRES.find((t) => t.id === ENVS[nxt.env].tire).nom;
     this.show(`<div class="card">
       <div class="row between"><div><p class="eyebrow">Zone d'assistance</p><h2>Avant la spéciale ${nxt.index + 1} : ${ENVS[nxt.env].nom}</h2></div><div class="minutes ${left < 5 ? 'warn' : ''}">${left.toFixed(0)} min</div></div>
-      <p class="muted">Temps d'assistance restant. Prochaine spéciale : ${w.icon} ${w.nom}, ${TOD_NAME[nxt.tod]}, ${(nxt.length / 1000).toFixed(1)} km. Pneus conseillés : <b>${tireTip}</b>.</p>
+      <p class="muted">Temps d'assistance restant. Prochaine spéciale : ${w.nom}, ${TOD_NAME[nxt.tod]}, ${(nxt.length / 1000).toFixed(1)} km. Pneus conseillés : <b>${tireTip}</b>.</p>
       ${rows}
       <div class="row"><b>Pneus crevés :</b> ${tires}</div>
       ${this.field('Type de pneus', `<select data-svtire="1" id="svtire">${[['auto', 'Automatique'], ...TIRES.map((t) => [t.id, t.nom])].map(([k, n]) => `<option value="${k}" ${sv.tire === k ? 'selected' : ''}>${n}${k !== sv.tire0 && k === sv.tire ? ' (+4 min)' : ''}</option>`).join('')}</select>`)}
@@ -230,7 +246,7 @@ export class Menus {
     const rows = rank ? rank.slice(0, 8) : [], me = rank && rank.find((x) => x.human), tot = run.finishTime;
     if (me && !rows.includes(me)) rows.push(me);
     const pens = run.pen.map((p) => `<li>${p.why} : +${p.sec} s</li>`).join('');
-    this.show(`<div class="card mid">
+    this.show(`<div class="card mid punch">
       <p class="eyebrow">${dnf ? 'Abandon' : 'Spéciale terminée'}</p>
       <div class="row between"><div class="big ${dnf ? 'bad' : ''}">${dnf ? 'Abandon' : fmtTime(tot)}</div>${me ? `<div class="big">P${me.rank}<small class="muted">/${rank.length}</small></div>` : ''}</div>
       ${!dnf ? `<div class="stats"><span>Temps pur <b>${fmtTime(run.t)}</b></span><span>Pénalités <b>${run.penTotal.toFixed(0)} s</b></span>${record ? '<span class="ok"><b>Nouveau meilleur temps !</b></span>' : run.best ? `<span>Record <b>${fmtTime(run.best.time)}</b></span>` : ''}</div>` : `<p class="muted">${r.why}. En championnat, ce résultat est compté avec un temps très pénalisant.</p>`}
@@ -241,8 +257,8 @@ export class Menus {
   }
   finalResult(f) {
     const r = getRally(f.rallyId);
-    this.show(`<div class="card mid">
-      <p class="eyebrow">${r.nom}</p><h2>${f.rank === 1 ? '🏆 Victoire au rallye !' : f.rank <= 3 ? '🥈 Sur le podium' : 'Rallye terminé'}</h2>
+    this.show(`<div class="card mid punch">
+      <p class="eyebrow">${r.nom}</p><h2>${f.rank === 1 ? 'Victoire au rallye' : f.rank <= 3 ? 'Sur le podium' : 'Rallye terminé'}</h2>
       <div class="stats"><span>Classement <b>P${f.rank}/${f.standings.length}</b></span><span>Prime <b>${fmtMoney(f.prize)}</b></span><span>Victoires de spéciale <b>${fmtMoney(f.bonus)}</b></span></div>
       ${f.unlocked.length ? `<p class="ok">Nouveau rallye débloqué : <b>${f.unlocked.join(', ')}</b></p>` : ''}
       <table class="t"><tr><th>#</th><th>Pilote</th><th class="n">Total</th></tr>${f.standings.slice(0, 10).map((x) => `<tr class="${x.human ? 'me' : ''}"><td>${x.rank}</td><td>${x.name}</td><td class="n">${fmtTime(x.total)}</td></tr>`).join('')}</table>
@@ -251,16 +267,19 @@ export class Menus {
 
   /* ---------- pause, réglages, aide, spéciale libre ---------- */
   pause(free) {
-    this.show(`<div class="card small"><p class="eyebrow">Pause</p><h2>Rally Masters</h2><div class="menu">
-      <button class="btn primary" data-act="resume">Reprendre</button>
-      <button class="btn" data-act="restart">Redémarrer la spéciale ${free ? '' : '(+60 s)'}</button>
-      <button class="btn" data-act="settings" data-back="pauseBack">Son &amp; copilote</button>
-      <button class="btn danger" data-act="abort">${free ? 'Quitter la spéciale' : 'Abandonner la spéciale'}</button></div></div>`);
+    this.show(book(`<div class="page-body"><p class="eyebrow">Pause</p><h2>Ornières</h2><div class="menu">
+      ${mbtn('resume', 'Repartir', 0, 'primary')}
+      ${mbtn('restart', 'Redémarrer la spéciale ' + (free ? '' : '(+60 s)'), 1)}
+      ${mbtn('settings', 'Réglages : son, copilote, graphismes', 2, '', 'data-back="pauseBack"')}
+      ${mbtn('abort', free ? 'Quitter la spéciale' : 'Abandonner la spéciale', 3, 'danger')}</div></div>`, notes()), 'spread');
     this.pauseBack = () => this.pause(free);
   }
   settings() {
     const c = save.settings, f = (k, l, a, b, st) => this.slider(k, l, a, b, st, c[k], this.fmtSetting(k, c[k]));
-    this.show(`<div class="card mid"><p class="eyebrow">Réglages</p><h2>Son, copilote, jeu</h2><div class="col">
+    this.show(book(`<div class="lp"><p class="eyebrow">Réglages</p><h2>Son, copilote, graphismes</h2>
+      <p class="muted">Effacer la sauvegarde supprime la progression et l'argent.</p>
+      <div class="acts"><button class="btn primary" data-act="back">Retour</button><button class="btn danger" data-act="reset">${this.confirmReset ? 'Confirmer : tout effacer' : 'Effacer la sauvegarde'}</button></div></div>`,
+    `<div class="rcol">
       ${f('volume', 'Volume général', 0, 1, 0.05)}
       <h3>Copilote</h3>
       ${this.field('Voix du copilote', `<input type="checkbox" data-set="voice" ${c.voice ? 'checked' : ''}>`)}
@@ -268,35 +287,45 @@ export class Menus {
       ${f('voiceRate', 'Débit de la voix', 0.7, 1.6, 0.05)}
       ${f('anticipation', 'Anticipation des notes', 3, 12, 1)}
       ${f('detail', 'Fréquence des notes (1 dangers, 2 normal, 3 tout)', 1, 3, 1)}
+      <h3>Graphismes</h3>
+      ${this.field('Qualité', `<select data-q="mode">${[['auto', 'Automatique'], ['haut', 'Haut'], ['moyen', 'Moyen'], ['bas', 'Bas']].map(([v, n]) => `<option value="${v}" ${Q.mode === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+      ${this.field('Ombres', `<input type="checkbox" data-q="shadows" ${Q.shadows ? 'checked' : ''}>`)}
+      ${this.field("Distance d'affichage", `<select data-q="dist">${[['court', 'Courte'], ['normal', 'Normale'], ['long', 'Longue']].map(([v, n]) => `<option value="${v}" ${Q.dist === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
+      ${this.field('Petits objets lointains', `<input type="checkbox" data-q="small" ${Q.small ? 'checked' : ''}>`)}
+      ${this.field('Images par seconde', `<select data-q="fps30"><option value="0" ${Q.fps30 ? '' : 'selected'}>60</option><option value="1" ${Q.fps30 ? 'selected' : ''}>30</option></select>`)}
+      ${this.field('Tracé au sol', `<select data-q="guide"><option value="sol" ${Q.guide !== 'none' ? 'selected' : ''}>Oui</option><option value="none" ${Q.guide === 'none' ? 'selected' : ''}>Non</option></select>`)}
       <h3>Jeu</h3>
       ${f('ai', 'Difficulté des pilotes IA', 0, 3, 1)}
-      ${f('quality', 'Qualité graphique', 0, 2, 1)}
       ${this.field('Vue au départ', `<select data-set="view" data-num="1">${['Poursuite', 'Capot', 'Pare-chocs'].map((n, i) => `<option value="${i}" ${+c.view === i ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
       ${this.field('Unité de vitesse', `<select data-set="units"><option value="kmh" ${c.units === 'kmh' ? 'selected' : ''}>km/h</option><option value="mph" ${c.units === 'mph' ? 'selected' : ''}>mph</option></select>`)}
-      </div><div class="row"><button class="btn primary" data-act="back">Retour</button><button class="btn danger" data-act="reset">${this.confirmReset ? 'Confirmer : tout effacer' : 'Effacer la sauvegarde'}</button></div></div>`);
+    </div>`), 'spread');
   }
   help() {
-    this.show(`<div class="card mid"><p class="eyebrow">Aide</p><h2>Touches</h2><table class="keys">
+    this.show(book(`<div class="lp"><p class="eyebrow">Aide</p><h2>Touches et notes</h2>
+      <p class="muted">Notes du copilote : « gauche 3 serré, 50, droite 5 » = virage à gauche de gravité 3 (1 = épingle, 6 = presque plein gaz) qui se referme, puis 50 m, puis un virage à droite de gravité 5.</p>
+      <div class="acts"><button class="btn primary" data-act="back">Retour</button></div></div>`,
+    `<div class="rcol"><table class="keys">
       <tr><td><kbd>Z</kbd> <kbd>↑</kbd></td><td>Accélérer</td></tr><tr><td><kbd>S</kbd> <kbd>↓</kbd></td><td>Freiner / marche arrière à l'arrêt</td></tr>
       <tr><td><kbd>Q</kbd> <kbd>D</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Tourner</td></tr><tr><td><kbd>Espace</kbd></td><td>Frein à main (relance les glissades)</td></tr>
-      <tr><td><kbd>C</kbd></td><td>Changer de vue : poursuite, capot, pare-chocs, cabine</td></tr><tr><td><kbd>M</kbd></td><td>Carte de la spéciale</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Changer de vue : poursuite, capot, pare-chocs</td></tr><tr><td><kbd>M</kbd></td><td>Carte de la spéciale</td></tr>
       <tr><td><kbd>L</kbd></td><td>Phares</td></tr><tr><td><kbd>V</kbd></td><td>Copilote : voix on / off</td></tr>
       <tr><td><kbd>R</kbd></td><td>Redémarrer la spéciale (+60 s en championnat)</td></tr><tr><td><kbd>T</kbd></td><td>Remise sur la route (+45 s, les dégâts restent)</td></tr>
       <tr><td><kbd>Échap</kbd> <kbd>Tab</kbd></td><td>Pause</td></tr></table>
-      <p class="muted">Manette ou volant (API Gamepad) : stick ou volant = direction, RT / LT ou pédales = gaz / frein, A = frein à main, Y = vue, X = redémarrer (2 fois), croix bas = remise en piste, LB = phares, RB = voix, Start = pause, Back = carte. Le volant est détecté d'après son nom ; si les pédales ne répondent pas, utilise la manette.</p>
-      <p class="muted">Notes du copilote : « gauche 3 serré, 50, droite 5 » = virage à gauche de gravité 3 (1 = épingle, 6 = presque plein gaz) qui se referme, puis 50 m, puis un virage à droite de gravité 5. Les pénalités sont données pour les coupures de virages et les remises en piste.</p>
-      <div class="row"><button class="btn primary" data-act="back">Retour</button></div></div>`);
+      <p class="muted">Manette ou volant (API Gamepad) : stick ou volant = direction, RT / LT ou pédales = gaz / frein, A = frein à main, Y = vue, X = redémarrer (2 fois), croix bas = remise en piste, LB = phares, RB = voix, Start = pause, Back = carte.</p></div>`), 'spread');
   }
   freeSetup() {
     const f = this.s.free, owned = CARS.filter((c) => save.owned.includes(c.id));
-    this.show(`<div class="card mid"><p class="eyebrow">Spéciale libre</p><h2>Génère une spéciale</h2><div class="col">
+    this.show(book(`<div class="lp"><p class="eyebrow">Spéciale libre</p><h2>Génère une spéciale</h2>
+      <p class="muted">Même graine, même spéciale : le mot choisi sert de tracé.</p>
+      <div class="acts"><button class="btn primary" data-act="freestart">Générer et partir</button><button class="btn" data-act="title">Retour</button></div></div>`,
+    `<div class="rcol">
       ${this.field('Terrain', `<select data-free="env">${Object.entries(ENVS).map(([k, e]) => `<option value="${k}" ${f.env === k ? 'selected' : ''}>${e.nom}</option>`).join('')}</select>`)}
       ${this.field('Graine (un mot)', `<input class="txt" type="text" data-free="seed" value="${f.seed}" placeholder="vide = au hasard" maxlength="20">`)}
       ${this.slider('length', 'Longueur', 2500, 8000, 250, f.length, (f.length / 1000).toFixed(1) + ' km', 'data-free')}
       ${this.field('Météo', `<select data-free="weather">${Object.entries(WEATHERS).map(([k, w]) => `<option value="${k}" ${f.weather === k ? 'selected' : ''}>${w.nom}</option>`).join('')}</select>`)}
       ${this.field('Heure', `<select data-free="tod">${TIME_OF_DAY.map((t) => `<option value="${t}" ${f.tod === t ? 'selected' : ''}>${TOD_NAME[t]}</option>`).join('')}</select>`)}
-      ${this.field('Voiture', `<select data-free="car">${owned.map((c) => `<option value="${c.id}" ${f.car === c.id ? 'selected' : ''}>${c.nom} — ${c.classe}</option>`).join('')}</select>`)}
-      </div><div class="row"><button class="btn primary" data-act="freestart">Générer et partir</button><button class="btn ghost" data-act="title">Retour</button></div></div>`);
+      ${this.field('Voiture', `<select data-free="car">${owned.map((c) => `<option value="${c.id}" ${f.car === c.id ? 'selected' : ''}>${c.nom} : ${c.classe}</option>`).join('')}</select>`)}
+    </div>`), 'spread');
     this.G.setCarPreview(f.car);
   }
 }
