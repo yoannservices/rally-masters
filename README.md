@@ -4,7 +4,7 @@ Ancien nom : Rally Masters (le dossier et les clés de sauvegarde gardent l'anci
 
 Jeu de rallye 3D en **Three.js r186** (import map, aucun `node_modules`, aucun build). **Aucun asset externe** : modèles, textures, sons et voix sont générés par le code (primitives, `CanvasTexture`, Web Audio, Web Speech).
 
-Lancer : servir le dossier `web/` (`npx --yes http-server . -p 5180 -c-1 -o`) puis ouvrir `loisirs/rally-masters/index.html`.
+Lancer : servir le dossier `web/` (`npx --yes http-server . -p 5180 -c-1 -o`) puis ouvrir `loisirs/ornieres/index.html`.
 
 ## Contenu
 - **4 voitures** (traction compacte, 4x4 turbo, propulsion classique, groupe B) avec modèle 3D, intérieur à compteurs et comportement propres.
